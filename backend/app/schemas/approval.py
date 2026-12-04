@@ -12,7 +12,14 @@ from pydantic import (
 
 class PlanSummary(BaseModel):
 
-    template: Literal["local-sandbox"] = "local-sandbox"
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+
+    template: Literal[
+        "local-sandbox"
+    ] = "local-sandbox"
 
     environment: Literal["dev"] = "dev"
 
@@ -25,7 +32,15 @@ class PlanSummary(BaseModel):
 
 class ApprovalDecision(BaseModel):
 
-    decision: Literal["approved", "rejected"]
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
+
+    decision: Literal[
+        "approved",
+        "rejected",
+    ]
 
     comments: str | None = Field(
         default=None,
@@ -36,9 +51,15 @@ class ApprovalDecision(BaseModel):
     def validate_comments(self):
 
         if self.comments is not None:
-            self.comments = self.comments.strip()
 
-        if self.decision == "rejected" and not self.comments:
+            self.comments = (
+                self.comments.strip() or None
+            )
+
+        if (
+            self.decision == "rejected"
+            and not self.comments
+        ):
 
             raise ValueError(
                 "Rejection requires a reason"
@@ -50,7 +71,6 @@ class ApprovalDecision(BaseModel):
 class ApprovalResponse(BaseModel):
 
     id: str
-
     job_id: str
 
     status: Literal[
@@ -60,15 +80,10 @@ class ApprovalResponse(BaseModel):
     ]
 
     requested_by: str
-
     reviewed_by: str | None
-
     comments: str | None
-
     plan_summary: PlanSummary
-
     created_at: datetime
-
     reviewed_at: datetime | None
 
     model_config = ConfigDict(
