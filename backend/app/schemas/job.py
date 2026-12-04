@@ -1,32 +1,93 @@
 
+import re
+
 from datetime import datetime
 from typing import Literal, Any
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import (
+    BaseModel,
+    Field,
+    ConfigDict,
+    model_validator,
+)
 
 
 class JobCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=200)
+
+    name: str = Field(
+        min_length=1,
+        max_length=200,
+    )
 
     job_type: Literal[
         "pipeline",
         "terraform",
         "ansible",
-        "kubernetes"
+        "kubernetes",
     ]
 
-    environment: Literal[
-        "dev",
-        "qa",
-        "prod"
-    ] = "dev"
+    environment: Literal["dev", "qa"] = "dev"
 
     parameters: dict[str, Any] = Field(
         default_factory=dict
     )
 
+    @model_validator(mode="after")
+    def validate_pipeline(self):
+
+        if self.job_type == "pipeline":
+
+            if self.environment != "dev":
+                raise ValueError(
+                    "Jenkins execution is currently restricted to dev"
+                )
+
+            allowed_keys = {
+                "application",
+                "version",
+            }
+
+            if set(self.parameters) - allowed_keys:
+                raise ValueError(
+                    "Unsupported pipeline parameters"
+                )
+
+            application = self.parameters.get(
+                "application", "nginx"
+            )
+
+            version = self.parameters.get(
+                "version", "1.0.0"
+            )
+
+            if application != "nginx":
+                raise ValueError(
+                    "Unsupported application"
+                )
+
+            if not isinstance(version, str):
+                raise ValueError(
+                    "Version must be a string"
+                )
+
+            if not re.fullmatch(
+                r"[0-9]+\.[0-9]+\.[0-9]+",
+                version,
+            ):
+                raise ValueError(
+                    "Version must use format X.Y.Z"
+                )
+
+            if len(version) > 32:
+                raise ValueError(
+                    "Version is too long"
+                )
+
+        return self
+
 
 class JobResponse(BaseModel):
+
     id: str
     name: str
     job_type: str
@@ -34,9 +95,12 @@ class JobResponse(BaseModel):
     status: str
     parameters: dict[str, Any]
     logs: str | None
+
     created_at: datetime
     started_at: datetime | None
     completed_at: datetime | None
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(
+        from_attributes=True
+    )
 

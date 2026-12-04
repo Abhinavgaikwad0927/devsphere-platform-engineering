@@ -2,7 +2,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import jobs, dashboard
+from app.api.routes import jobs, dashboard, jenkins
 
 
 app = FastAPI(
@@ -23,6 +23,7 @@ app.add_middleware(
 
 app.include_router(jobs.router)
 app.include_router(dashboard.router)
+app.include_router(jenkins.router)
 
 
 @app.get("/")

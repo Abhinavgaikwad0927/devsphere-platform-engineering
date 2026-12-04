@@ -1,3 +1,4 @@
+import PipelineManager from "./pages/PipelineManager";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
@@ -297,7 +298,7 @@ function App() {
                 </section>
               </div>
             </>
-          ) : activePage === "Execution History" ? (
+          ) : activePage === "Pipeline Manager" ? (<PipelineManager />) : activePage === "Execution History" ? (
             <HistoryPage />
           ) : activePage === "Execution History" ? (
   <HistoryPage />

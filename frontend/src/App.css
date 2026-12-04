@@ -558,3 +558,27 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+/* Pipeline Manager */
+
+.pipeline-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.pipeline-run {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+
+.pipeline-run:hover:not(:disabled) {
+  background: #4338ca;
+}
+
+@media (max-width: 768px) {
+  .pipeline-stats {
+    grid-template-columns: 1fr;
+  }
+}
+

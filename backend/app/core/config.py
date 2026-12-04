@@ -1,23 +1,35 @@
 
 from pathlib import Path
+
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
+
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
+
     APP_NAME: str = "DevSphere"
     APP_VERSION: str = "1.0.0"
 
+    # PostgreSQL
     POSTGRES_USER: str
     POSTGRES_PASSWORD: str
     POSTGRES_DB: str
     POSTGRES_HOST: str = "localhost"
     POSTGRES_PORT: int = 5432
 
+    # Redis
     REDIS_HOST: str = "localhost"
     REDIS_PORT: int = 6379
+
+    # Jenkins
+    JENKINS_URL: str = "http://localhost:8081"
+    JENKINS_USERNAME: str = ""
+    JENKINS_API_TOKEN: SecretStr = SecretStr("")
+    JENKINS_JOB_NAME: str = "devsphere-demo-pipeline"
 
     @property
     def DATABASE_URL(self):

@@ -49,9 +49,27 @@ services:
     networks:
       - devsphere-network
 
+  jenkins:
+    image: jenkins/jenkins:lts-jdk21
+    container_name: devsphere-jenkins
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8081:8080"
+
+    volumes:
+      - jenkins_data:/var/jenkins_home
+
+    environment:
+      JAVA_OPTS: "-Xms256m -Xmx1024m"
+
+    networks:
+      - devsphere-network
+
 volumes:
   postgres_data:
   redis_data:
+  jenkins_data:
 
 networks:
   devsphere-network:
