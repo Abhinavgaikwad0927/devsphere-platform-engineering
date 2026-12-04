@@ -1,0 +1,25 @@
+cat >> .gitignore <<'EOF'
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Frontend
+node_modules/
+dist/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# macOS
+.DS_Store
+EOF
