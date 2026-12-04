@@ -1,6 +1,5 @@
 
 import re
-
 from datetime import datetime
 from typing import Literal, Any
 
@@ -14,10 +13,7 @@ from pydantic import (
 
 class JobCreate(BaseModel):
 
-    name: str = Field(
-        min_length=1,
-        max_length=200,
-    )
+    name: str = Field(min_length=1, max_length=200)
 
     job_type: Literal[
         "pipeline",
@@ -33,19 +29,16 @@ class JobCreate(BaseModel):
     )
 
     @model_validator(mode="after")
-    def validate_pipeline(self):
+    def validate_parameters(self):
 
         if self.job_type == "pipeline":
 
             if self.environment != "dev":
                 raise ValueError(
-                    "Jenkins execution is currently restricted to dev"
+                    "Jenkins execution is restricted to dev"
                 )
 
-            allowed_keys = {
-                "application",
-                "version",
-            }
+            allowed_keys = {"application", "version"}
 
             if set(self.parameters) - allowed_keys:
                 raise ValueError(
@@ -61,27 +54,55 @@ class JobCreate(BaseModel):
             )
 
             if application != "nginx":
-                raise ValueError(
-                    "Unsupported application"
-                )
+                raise ValueError("Unsupported application")
 
             if not isinstance(version, str):
-                raise ValueError(
-                    "Version must be a string"
-                )
+                raise ValueError("Version must be a string")
 
             if not re.fullmatch(
-                r"[0-9]+\.[0-9]+\.[0-9]+",
-                version,
+                r"[0-9]+\.[0-9]+\.[0-9]+", version
             ):
                 raise ValueError(
                     "Version must use format X.Y.Z"
                 )
 
             if len(version) > 32:
+                raise ValueError("Version is too long")
+
+        elif self.job_type == "terraform":
+
+            if self.environment != "dev":
                 raise ValueError(
-                    "Version is too long"
+                    "Terraform execution is restricted to dev"
                 )
+
+            allowed_keys = {"action", "template"}
+
+            if set(self.parameters) - allowed_keys:
+                raise ValueError(
+                    "Unsupported Terraform parameters"
+                )
+
+            action = self.parameters.get("action", "plan")
+
+            template = self.parameters.get(
+                "template", "local-sandbox"
+            )
+
+            if action != "plan":
+                raise ValueError(
+                    "Only Terraform plan is supported"
+                )
+
+            if template != "local-sandbox":
+                raise ValueError(
+                    "Unsupported infrastructure template"
+                )
+
+            self.parameters = {
+                "action": action,
+                "template": template,
+            }
 
         return self
 
@@ -95,12 +116,9 @@ class JobResponse(BaseModel):
     status: str
     parameters: dict[str, Any]
     logs: str | None
-
     created_at: datetime
     started_at: datetime | None
     completed_at: datetime | None
 
-    model_config = ConfigDict(
-        from_attributes=True
-    )
+    model_config = ConfigDict(from_attributes=True)
 

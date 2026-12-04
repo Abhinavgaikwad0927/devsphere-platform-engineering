@@ -2,13 +2,13 @@
 import time
 
 from datetime import datetime, timezone
-
 from sqlalchemy import update
 
 from app.core.celery_app import celery_app
 from app.core.database import SessionLocal
 from app.models.job import Job
 from app.services.jenkins import JenkinsService
+from app.services.terraform import TerraformService
 
 
 def execute_jenkins_pipeline(db, job):
@@ -29,15 +29,11 @@ def execute_jenkins_pipeline(db, job):
             ),
         )
 
-        job.logs += (
-            f"Jenkins queue: {queue_url}\n"
-        )
+        job.logs += f"Jenkins queue: {queue_url}\n"
         db.commit()
 
-        build_number = (
-            jenkins.wait_for_build_number(
-                queue_url
-            )
+        build_number = jenkins.wait_for_build_number(
+            queue_url
         )
 
         prefix = (
@@ -53,18 +49,13 @@ def execute_jenkins_pipeline(db, job):
 
         while time.monotonic() < deadline:
 
-            build = jenkins.get_build_status(
-                build_number
-            )
+            build = jenkins.get_build_status(build_number)
 
             console_logs = jenkins.get_console_logs(
                 build_number
             )
 
-            job.logs = (
-                prefix + console_logs[-100000:]
-            )
-
+            job.logs = prefix + console_logs[-100000:]
             db.commit()
 
             if not build.get("building", True):
@@ -77,9 +68,7 @@ def execute_jenkins_pipeline(db, job):
                     else "failed"
                 )
 
-                job.logs += (
-                    f"\nJenkins result: {result}\n"
-                )
+                job.logs += f"\nJenkins result: {result}\n"
 
                 job.completed_at = datetime.now(
                     timezone.utc
@@ -100,8 +89,101 @@ def execute_jenkins_pipeline(db, job):
         )
 
     finally:
-
         jenkins.close()
+
+
+def execute_terraform_job(db, job):
+
+    action = job.parameters.get("action", "plan")
+
+    template = job.parameters.get(
+        "template", "local-sandbox"
+    )
+
+    if job.environment != "dev":
+        raise ValueError(
+            "Unsupported Terraform environment"
+        )
+
+    if action != "plan":
+        raise ValueError(
+            "Unsupported Terraform action"
+        )
+
+    if template != "local-sandbox":
+        raise ValueError(
+            "Unsupported Terraform template"
+        )
+
+    job.logs = (
+        "DevSphere Terraform Execution\n"
+        "==============================\n"
+        f"Environment: {job.environment}\n"
+        f"Template: {template}\n"
+        f"Action: {action}\n"
+        "Execution mode: Local sandbox\n"
+        "AWS provisioning: Disabled\n\n"
+        "Generating Terraform plan...\n"
+    )
+
+    db.commit()
+
+    terraform = TerraformService()
+
+    result = terraform.generate_plan(
+        environment=job.environment
+    )
+
+    for step in result["logs"]:
+
+        job.logs += (
+            "\n================================\n"
+            f"COMMAND: terraform {step['command']}\n"
+            "================================\n"
+        )
+
+        job.logs += step["stdout"][-20000:] + "\n"
+
+        if step["stderr"]:
+            job.logs += (
+                "\nSTDERR:\n"
+                + step["stderr"][-10000:]
+                + "\n"
+            )
+
+        job.logs += (
+            f"Exit code: {step['return_code']}\n"
+        )
+
+        db.commit()
+
+    if result["success"]:
+
+        job.status = "success"
+
+        job.logs += (
+            "\nTerraform plan completed successfully.\n"
+            "No AWS resources were provisioned.\n"
+        )
+
+    else:
+
+        job.status = "failed"
+
+        job.logs += (
+            "\nTerraform execution failed at: "
+            f"{result.get('failed_step', 'unknown')}\n"
+        )
+
+    job.completed_at = datetime.now(timezone.utc)
+
+    db.commit()
+
+    return {
+        "job_id": job.id,
+        "status": job.status,
+        "execution_type": "local_sandbox",
+    }
 
 
 def execute_simulated_job(db, job):
@@ -119,20 +201,15 @@ def execute_simulated_job(db, job):
     for step in steps:
 
         job.logs += f"{step}\n"
-
         db.commit()
 
         time.sleep(3)
 
     job.status = "success"
 
-    job.logs += (
-        "Simulation completed successfully.\n"
-    )
+    job.logs += "Simulation completed successfully.\n"
 
-    job.completed_at = datetime.now(
-        timezone.utc
-    )
+    job.completed_at = datetime.now(timezone.utc)
 
     db.commit()
 
@@ -177,13 +254,13 @@ def execute_job(job_id: str):
                     "Unsupported Jenkins environment"
                 )
 
-            return execute_jenkins_pipeline(
-                db, job
-            )
+            return execute_jenkins_pipeline(db, job)
 
-        return execute_simulated_job(
-            db, job
-        )
+        elif job.job_type == "terraform":
+
+            return execute_terraform_job(db, job)
+
+        return execute_simulated_job(db, job)
 
     except Exception as error:
 
@@ -203,7 +280,7 @@ def execute_job(job_id: str):
                 (job.logs or "")
                 + "\nExecution failed: "
                 + type(error).__name__
-                + "\nCheck backend and Jenkins logs."
+                + "\nCheck backend worker logs."
             )
 
             db.commit()
@@ -211,6 +288,5 @@ def execute_job(job_id: str):
         raise
 
     finally:
-
         db.close()
 
