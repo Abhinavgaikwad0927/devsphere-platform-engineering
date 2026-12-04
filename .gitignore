@@ -23,3 +23,12 @@ dist/
 # macOS
 .DS_Store
 EOF
+
+# Terraform local configuration
+*.tfvars
+*.tfvars.json
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform/
+crash.log
