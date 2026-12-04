@@ -6,6 +6,7 @@ from alembic import context
 from app.core.database import Base, engine
 from app.core.config import settings
 from app.models.job import Job
+from app.models.approval import Approval
 
 config = context.config
 
