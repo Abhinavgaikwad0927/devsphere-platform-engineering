@@ -6,9 +6,18 @@ from sqlalchemy import update
 
 from app.core.celery_app import celery_app
 from app.core.database import SessionLocal
+
 from app.models.job import Job
+from app.models.approval import Approval
+
+from app.schemas.approval import PlanSummary
+
 from app.services.jenkins import JenkinsService
 from app.services.terraform import TerraformService
+
+from app.services.approval_service import (
+    create_approval,
+)
 
 
 def execute_jenkins_pipeline(db, job):
@@ -49,7 +58,9 @@ def execute_jenkins_pipeline(db, job):
 
         while time.monotonic() < deadline:
 
-            build = jenkins.get_build_status(build_number)
+            build = jenkins.get_build_status(
+                build_number
+            )
 
             console_logs = jenkins.get_console_logs(
                 build_number
@@ -94,15 +105,18 @@ def execute_jenkins_pipeline(db, job):
 
 def execute_terraform_job(db, job):
 
-    action = job.parameters.get("action", "plan")
+    action = job.parameters.get("action")
 
-    template = job.parameters.get(
-        "template", "local-sandbox"
-    )
+    template = job.parameters.get("template")
 
     if job.environment != "dev":
         raise ValueError(
             "Unsupported Terraform environment"
+        )
+
+    if set(job.parameters) - {"action", "template"}:
+        raise ValueError(
+            "Unsupported Terraform parameters"
         )
 
     if action != "plan":
@@ -145,6 +159,7 @@ def execute_terraform_job(db, job):
         job.logs += step["stdout"][-20000:] + "\n"
 
         if step["stderr"]:
+
             job.logs += (
                 "\nSTDERR:\n"
                 + step["stderr"][-10000:]
@@ -157,16 +172,7 @@ def execute_terraform_job(db, job):
 
         db.commit()
 
-    if result["success"]:
-
-        job.status = "success"
-
-        job.logs += (
-            "\nTerraform plan completed successfully.\n"
-            "No AWS resources were provisioned.\n"
-        )
-
-    else:
+    if not result["success"]:
 
         job.status = "failed"
 
@@ -175,14 +181,51 @@ def execute_terraform_job(db, job):
             f"{result.get('failed_step', 'unknown')}\n"
         )
 
+        job.completed_at = datetime.now(timezone.utc)
+
+        db.commit()
+
+        return {
+            "job_id": job.id,
+            "status": "failed",
+        }
+
+    summary = PlanSummary(
+        **result["plan_summary"]
+    )
+
+    job.logs += (
+        "\nTerraform Plan Summary\n"
+        "==============================\n"
+        f"Resources to add: {summary.resources_to_add}\n"
+        f"Resources to change: {summary.resources_to_change}\n"
+        f"Resources to destroy: {summary.resources_to_destroy}\n"
+        "\nTerraform plan completed successfully.\n"
+        "No AWS resources were provisioned.\n"
+        "Approval required. Apply remains disabled.\n"
+    )
+
+    job.status = "success"
+
     job.completed_at = datetime.now(timezone.utc)
 
-    db.commit()
+    # Flush without committing so approval creation
+    # and successful job status share one transaction.
+    db.flush()
+
+    approval = create_approval(
+        db=db,
+        job_id=job.id,
+        requested_by="demo-developer",
+        plan_summary=summary,
+    )
 
     return {
         "job_id": job.id,
         "status": job.status,
         "execution_type": "local_sandbox",
+        "approval_id": approval.id,
+        "approval_status": approval.status,
     }
 
 
@@ -268,7 +311,7 @@ def execute_job(job_id: str):
 
         job = db.get(Job, job_id)
 
-        if job:
+        if job and job.status == "running":
 
             job.status = "failed"
 

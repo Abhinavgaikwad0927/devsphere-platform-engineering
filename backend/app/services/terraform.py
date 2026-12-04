@@ -1,20 +1,25 @@
 
+import json
 import os
 import shutil
 import subprocess
 import tempfile
+
 from pathlib import Path
 
 
 class TerraformService:
 
     def __init__(self):
+
         self.terraform_binary = shutil.which("terraform")
 
         if not self.terraform_binary:
             raise RuntimeError("Terraform is not installed")
 
-        self.project_root = Path(__file__).resolve().parents[3]
+        self.project_root = Path(
+            __file__
+        ).resolve().parents[3]
 
         self.template_path = (
             self.project_root
@@ -26,9 +31,11 @@ class TerraformService:
 
     def _execute(self, arguments, working_directory):
 
-        command = [self.terraform_binary, *arguments]
+        command = [
+            self.terraform_binary,
+            *arguments,
+        ]
 
-        # Restrict environment variables for local execution.
         environment = {
             "PATH": os.environ.get("PATH", ""),
             "HOME": str(working_directory),
@@ -41,7 +48,7 @@ class TerraformService:
             cwd=working_directory,
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=60,
             shell=False,
             env=environment,
         )
@@ -64,6 +71,37 @@ class TerraformService:
                 ["version", "-json"],
                 Path(workspace),
             )
+
+    @staticmethod
+    def extract_plan_summary(plan_data):
+
+        summary = {
+            "template": "local-sandbox",
+            "environment": "dev",
+            "resources_to_add": 0,
+            "resources_to_change": 0,
+            "resources_to_destroy": 0,
+        }
+
+        for resource in plan_data.get(
+            "resource_changes", []
+        ):
+
+            if resource.get("mode") != "managed":
+                continue
+
+            actions = resource["change"]["actions"]
+
+            if "create" in actions:
+                summary["resources_to_add"] += 1
+
+            if "update" in actions:
+                summary["resources_to_change"] += 1
+
+            if "delete" in actions:
+                summary["resources_to_destroy"] += 1
+
+        return summary
 
     def generate_plan(self, environment="dev"):
 
@@ -105,6 +143,7 @@ class TerraformService:
                     "plan",
                     "-input=false",
                     "-no-color",
+                    "-out=devsphere.tfplan",
                     "-var=project_name=devsphere",
                     "-var=environment=dev",
                 ],
@@ -120,6 +159,7 @@ class TerraformService:
                 logs.append(result)
 
                 if not result["success"]:
+
                     return {
                         "success": False,
                         "environment": environment,
@@ -127,10 +167,37 @@ class TerraformService:
                         "logs": logs,
                     }
 
+            plan_result = self._execute(
+                [
+                    "show",
+                    "-json",
+                    "devsphere.tfplan",
+                ],
+                workspace_path,
+            )
+
+            if not plan_result["success"]:
+
+                return {
+                    "success": False,
+                    "environment": environment,
+                    "failed_step": "show",
+                    "logs": logs,
+                }
+
+            plan_data = json.loads(
+                plan_result["stdout"]
+            )
+
+            summary = self.extract_plan_summary(
+                plan_data
+            )
+
             return {
                 "success": True,
                 "environment": environment,
                 "execution_type": "local_sandbox",
+                "plan_summary": summary,
                 "logs": logs,
             }
 
