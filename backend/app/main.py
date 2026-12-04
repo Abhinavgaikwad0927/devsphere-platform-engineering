@@ -1,11 +1,16 @@
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.routes import jobs, dashboard
+
 
 app = FastAPI(
     title="DevSphere API",
     description="Self-Service Developer Platform",
-    version="1.0.0"
+    version="1.0.0",
 )
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -15,22 +20,22 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+app.include_router(jobs.router)
+app.include_router(dashboard.router)
+
+
 @app.get("/")
 def home():
-    return {"message": "Welcome to DevSphere Platform API"}
+    return {
+        "message": "Welcome to DevSphere Platform API"
+    }
+
 
 @app.get("/health")
 def health():
     return {
         "status": "healthy",
-        "service": "DevSphere Backend"
+        "service": "DevSphere Backend",
     }
 
-@app.get("/api/dashboard")
-def dashboard():
-    return {
-        "total_executions": 0,
-        "successful_jobs": 0,
-        "running_jobs": 0,
-        "failed_jobs": 0
-    }

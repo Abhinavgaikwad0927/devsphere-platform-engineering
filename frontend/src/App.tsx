@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
@@ -15,7 +14,13 @@ import {
   XCircle,
   Menu,
 } from "lucide-react";
-import { getDashboardStats, type DashboardStats } from "./services/api";
+
+import {
+  getDashboardStats,
+  type DashboardStats,
+} from "./services/api";
+
+import HistoryPage from "./pages/History";
 import "./App.css";
 
 const navigation = [
@@ -34,9 +39,27 @@ function App() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    getDashboardStats()
-      .then(setStats)
-      .catch((err: Error) => setError(err.message));
+    async function loadDashboard() {
+      try {
+        const data = await getDashboardStats();
+        setStats(data);
+        setError("");
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Backend connection failed"
+        );
+      }
+    }
+
+    void loadDashboard();
+
+    const interval = window.setInterval(() => {
+      void loadDashboard();
+    }, 3000);
+
+    return () => window.clearInterval(interval);
   }, []);
 
   const cards = [
@@ -71,6 +94,7 @@ function App() {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-logo">D</div>
+
           <div>
             <h2>DevSphere</h2>
             <span>Platform Engineering</span>
@@ -114,12 +138,20 @@ function App() {
           </div>
 
           <div className="top-actions">
-            <button className="icon-button" aria-label="Search">
+            <button
+              className="icon-button"
+              aria-label="Search"
+            >
               <Search size={19} />
             </button>
-            <button className="icon-button" aria-label="Notifications">
+
+            <button
+              className="icon-button"
+              aria-label="Notifications"
+            >
               <Bell size={19} />
             </button>
+
             <div className="avatar">A</div>
           </div>
         </header>
@@ -130,15 +162,45 @@ function App() {
               <div className="page-heading">
                 <div>
                   <p className="eyebrow">OVERVIEW</p>
+
                   <h1>Dashboard</h1>
+
                   <p className="subtitle">
                     Monitor and manage your developer platform.
                   </p>
                 </div>
 
-                <div className="connection-status">
-                  <span className="status-dot"></span>
-                  Backend connected
+                <div
+                  className="connection-status"
+                  style={{
+                    backgroundColor: error
+                      ? "#fee2e2"
+                      : stats
+                        ? "#dcfce7"
+                        : "#fef3c7",
+                    color: error
+                      ? "#991b1b"
+                      : stats
+                        ? "#15803d"
+                        : "#b45309",
+                  }}
+                >
+                  <span
+                    className="status-dot"
+                    style={{
+                      backgroundColor: error
+                        ? "#dc2626"
+                        : stats
+                          ? "#22c55e"
+                          : "#f59e0b",
+                    }}
+                  ></span>
+
+                  {error
+                    ? "Backend disconnected"
+                    : stats
+                      ? "Backend connected"
+                      : "Connecting..."}
                 </div>
               </div>
 
@@ -153,12 +215,19 @@ function App() {
                   const Icon = card.icon;
 
                   return (
-                    <div className="stat-card" key={card.title}>
-                      <div className={`stat-icon ${card.className}`}>
+                    <div
+                      className="stat-card"
+                      key={card.title}
+                    >
+                      <div
+                        className={`stat-icon ${card.className}`}
+                      >
                         <Icon size={21} />
                       </div>
+
                       <p>{card.title}</p>
-                      <h2>{card.value}</h2>
+
+                      <h2>{error ? "--" : card.value}</h2>
                     </div>
                   );
                 })}
@@ -169,6 +238,7 @@ function App() {
                   <div className="panel-heading">
                     <div>
                       <h3>Platform Modules</h3>
+
                       <p>Available platform capabilities</p>
                     </div>
                   </div>
@@ -181,10 +251,14 @@ function App() {
                         <button
                           className="module-item"
                           key={item.name}
-                          onClick={() => setActivePage(item.name)}
+                          onClick={() =>
+                            setActivePage(item.name)
+                          }
                         >
                           <Icon size={20} />
+
                           <span>{item.name}</span>
+
                           <span className="arrow">→</span>
                         </button>
                       );
@@ -196,30 +270,52 @@ function App() {
                   <div className="panel-heading">
                     <div>
                       <h3>Recent Activity</h3>
+
                       <p>Latest platform executions</p>
                     </div>
                   </div>
 
                   <div className="empty-state">
                     <History size={32} />
-                    <h4>No activity yet</h4>
+
+                    <h4>Execution History</h4>
+
                     <p>
-                      Your pipeline and infrastructure executions will appear
-                      here.
+                      View your pipeline and infrastructure
+                      executions, job statuses and logs.
                     </p>
+
+                    <button
+                      className="primary-button"
+                      onClick={() =>
+                        setActivePage("Execution History")
+                      }
+                    >
+                      View Executions
+                    </button>
                   </div>
                 </section>
               </div>
             </>
-          ) : (
-            <div className="placeholder-page">
+          ) : activePage === "Execution History" ? (
+            <HistoryPage />
+          ) : activePage === "Execution History" ? (
+  <HistoryPage />
+) : (
+  <div className="placeholder-page">
               <p className="eyebrow">DEVSPHERE MODULE</p>
+
               <h1>{activePage}</h1>
+
               <p>
-                This module is not implemented yet. We'll build its backend
-                and frontend functionality in the upcoming phases.
+                This module is not implemented yet.
+                Its backend and frontend functionality
+                will be added in the upcoming phases.
               </p>
-              <button onClick={() => setActivePage("Dashboard")}>
+
+              <button
+                onClick={() => setActivePage("Dashboard")}
+              >
                 Back to Dashboard
               </button>
             </div>
