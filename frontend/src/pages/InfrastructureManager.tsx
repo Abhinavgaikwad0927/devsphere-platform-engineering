@@ -1,4 +1,4 @@
-
+import TerraformPlanForm from "../components/TerraformPlanForm";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -81,7 +81,23 @@ export default function InfrastructureManager() {
     }
 
   }, []);
+const handlePlanCreated = useCallback(
+  (job: Job) => {
 
+    setJobs((previousJobs) => [
+      job,
+      ...previousJobs.filter(
+        (existingJob) => existingJob.id !== job.id,
+      ),
+    ]);
+
+    setFilter("all");
+
+    void loadInfrastructure();
+
+  },
+  [loadInfrastructure],
+);
 
   // ========================================
   // Automatic Refresh
@@ -316,7 +332,9 @@ export default function InfrastructureManager() {
 
       )}
 
-
+<TerraformPlanForm
+  onCreated={handlePlanCreated}
+/>
       {/* Infrastructure Requests */}
 
       <section className="panel">
