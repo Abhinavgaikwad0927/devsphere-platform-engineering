@@ -29,14 +29,19 @@ export default function History() {
   }, []);
 
   useEffect(() => {
+  const initialLoad = window.setTimeout(() => {
     void loadJobs();
+  }, 0);
 
-    const interval = window.setInterval(() => {
-      void loadJobs();
-    }, 2000);
+  const interval = window.setInterval(() => {
+    void loadJobs();
+  }, 2000);
 
-    return () => window.clearInterval(interval);
-  }, [loadJobs]);
+  return () => {
+    window.clearTimeout(initialLoad);
+    window.clearInterval(interval);
+  };
+}, [loadJobs]);
 
   const selectedJob = jobs.find(
     (job) => job.id === selectedId

@@ -68,16 +68,19 @@ export default function PipelineManager() {
 
 
   useEffect(() => {
-
+  const initialLoad = window.setTimeout(() => {
     void loadPipelines();
+  }, 0);
 
-    const interval = window.setInterval(() => {
-      void loadPipelines();
-    }, 3000);
+  const interval = window.setInterval(() => {
+    void loadPipelines();
+  }, 3000);
 
-    return () => window.clearInterval(interval);
-
-  }, [loadPipelines]);
+  return () => {
+    window.clearTimeout(initialLoad);
+    window.clearInterval(interval);
+  };
+}, [loadPipelines]);
 
 
   async function runPipeline(
