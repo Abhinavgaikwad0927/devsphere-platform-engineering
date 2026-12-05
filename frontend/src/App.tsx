@@ -1,3 +1,4 @@
+import InfrastructureManager from "./pages/InfrastructureManager";
 import PipelineManager from "./pages/PipelineManager";
 import { useEffect, useState } from "react";
 import {
@@ -302,6 +303,8 @@ function App() {
             <HistoryPage />
           ) : activePage === "Execution History" ? (
   <HistoryPage />
+) : activePage === "Infrastructure" ? (
+  <InfrastructureManager />
 ) : (
   <div className="placeholder-page">
               <p className="eyebrow">DEVSPHERE MODULE</p>
